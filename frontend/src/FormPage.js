@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import Button from './components/Button';
+import { Input, TextArea, Select } from './components/Input';
+import Card from './components/Card';
+import Toast from './components/Toast';
 import './App.css';
 
 const API_BASE_URL = process.env.NODE_ENV === 'production' 
@@ -22,6 +26,15 @@ function FormPage() {
   const [responsesData, setResponsesData] = useState(null);
   const [loadingResponses, setLoadingResponses] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'info' });
+
+  const showToast = (message, type = 'info') => {
+    setToast({ show: true, message, type });
+  };
+
+  const hideToast = () => {
+    setToast({ show: false, message: '', type: 'info' });
+  };
 
   useEffect(() => {
     loadForm();
@@ -60,8 +73,11 @@ function FormPage() {
         responses: responses
       });
       setSubmitted(true);
+      showToast('Response submitted successfully!', 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to submit response. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to submit response. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -99,8 +115,11 @@ function FormPage() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
+      showToast('CSV exported successfully!', 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to export responses. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to export responses. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setExporting(false);
     }
@@ -195,49 +214,39 @@ function FormPage() {
     switch (field.type) {
       case 'textarea':
         return (
-          <div key={index} className="field-group">
-            <label htmlFor={fieldId}>
-              {field.label}
-              {field.required && <span className="required"> *</span>}
-            </label>
-            <textarea
-              id={fieldId}
-              value={value}
-              onChange={(e) => handleInputChange(index, e.target.value)}
-              placeholder={field.placeholder}
-              rows={4}
-              required={field.required}
-            />
-          </div>
+          <TextArea
+            key={index}
+            label={field.label}
+            value={value}
+            onChange={(e) => handleInputChange(index, e.target.value)}
+            placeholder={field.placeholder}
+            rows={4}
+            required={field.required}
+          />
         );
 
       case 'select':
         return (
-          <div key={index} className="field-group">
-            <label htmlFor={fieldId}>
-              {field.label}
-              {field.required && <span className="required"> *</span>}
-            </label>
-            <select 
-              id={fieldId} 
-              value={value}
-              onChange={(e) => handleInputChange(index, e.target.value)}
-              required={field.required}
-            >
-              <option value="">{field.placeholder}</option>
-              {field.options.map((option, optIndex) => (
-                <option key={optIndex} value={option}>{option}</option>
-              ))}
-            </select>
-          </div>
+          <Select
+            key={index}
+            label={field.label}
+            value={value}
+            onChange={(e) => handleInputChange(index, e.target.value)}
+            required={field.required}
+          >
+            <option value="">{field.placeholder}</option>
+            {field.options.map((option, optIndex) => (
+              <option key={optIndex} value={option}>{option}</option>
+            ))}
+          </Select>
         );
 
       case 'radio':
         return (
-          <div key={index} className="field-group">
-            <label>
+          <div key={index} className="input-group">
+            <label className="input-label">
               {field.label}
-              {field.required && <span className="required"> *</span>}
+              {field.required && <span className="input-required"> *</span>}
             </label>
             <div className="radio-group">
               {field.options.map((option, optIndex) => (
@@ -250,8 +259,9 @@ function FormPage() {
                     checked={value === option}
                     onChange={(e) => handleInputChange(index, e.target.value)}
                     required={field.required}
+                    className="radio-input"
                   />
-                  <label htmlFor={`${fieldId}-${optIndex}`}>{option}</label>
+                  <label htmlFor={`${fieldId}-${optIndex}`} className="radio-label">{option}</label>
                 </div>
               ))}
             </div>
@@ -260,10 +270,10 @@ function FormPage() {
 
       case 'checkbox':
         return (
-          <div key={index} className="field-group">
-            <label>
+          <div key={index} className="input-group">
+            <label className="input-label">
               {field.label}
-              {field.required && <span className="required"> *</span>}
+              {field.required && <span className="input-required"> *</span>}
             </label>
             <div className="checkbox-group">
               {field.options.map((option, optIndex) => {
@@ -283,8 +293,9 @@ function FormPage() {
                           handleInputChange(index, currentValues.filter(v => v !== option));
                         }
                       }}
+                      className="checkbox-input"
                     />
-                    <label htmlFor={`${fieldId}-${optIndex}`}>{option}</label>
+                    <label htmlFor={`${fieldId}-${optIndex}`} className="checkbox-label">{option}</label>
                   </div>
                 );
               })}
@@ -294,29 +305,29 @@ function FormPage() {
 
       default: // text, email, number
         return (
-          <div key={index} className="field-group">
-            <label htmlFor={fieldId}>
-              {field.label}
-              {field.required && <span className="required"> *</span>}
-            </label>
-            <input
-              type={field.type}
-              id={fieldId}
-              value={value}
-              onChange={(e) => handleInputChange(index, e.target.value)}
-              placeholder={field.placeholder}
-              required={field.required}
-            />
-          </div>
+          <Input
+            key={index}
+            label={field.label}
+            type={field.type}
+            value={value}
+            onChange={(e) => handleInputChange(index, e.target.value)}
+            placeholder={field.placeholder}
+            required={field.required}
+          />
         );
     }
   };
 
   if (loading) {
     return (
-      <div className="App">
+      <div className="app">
         <div className="container">
-          <div className="loading">Loading form...</div>
+          <Card className="loading-card">
+            <div className="loading-content">
+              <div className="loading-spinner"></div>
+              <p>Loading form...</p>
+            </div>
+          </Card>
         </div>
       </div>
     );
@@ -324,12 +335,17 @@ function FormPage() {
 
   if (error) {
     return (
-      <div className="App">
+      <div className="app">
         <div className="container">
-          <div className="error">{error}</div>
-          <button className="btn" onClick={() => navigate('/')}>
-            Back to Home
-          </button>
+          <Card className="error-card">
+            <div className="error-content">
+              <h2>Error</h2>
+              <p>{error}</p>
+              <Button onClick={() => navigate('/')}>
+                Back to Home
+              </Button>
+            </div>
+          </Card>
         </div>
       </div>
     );
@@ -337,12 +353,17 @@ function FormPage() {
 
   if (!form) {
     return (
-      <div className="App">
+      <div className="app">
         <div className="container">
-          <div className="error">Form not found</div>
-          <button className="btn" onClick={() => navigate('/')}>
-            Back to Home
-          </button>
+          <Card className="error-card">
+            <div className="error-content">
+              <h2>Form Not Found</h2>
+              <p>The form you're looking for doesn't exist or has been removed.</p>
+              <Button onClick={() => navigate('/')}>
+                Back to Home
+              </Button>
+            </div>
+          </Card>
         </div>
       </div>
     );
@@ -350,88 +371,75 @@ function FormPage() {
 
   if (submitted) {
     return (
-      <div className="App">
+      <div className="app">
         <div className="container">
-          <div className="card">
-            <h2>✅ Response Submitted Successfully!</h2>
-            <p>Thank you for filling out the form.</p>
-            <div className="button-group">
-              <button className="btn" onClick={() => setSubmitted(false)}>
-                Submit Another Response
-              </button>
-              <button className="btn btn-secondary" onClick={() => navigate('/')}>
-                Back to Home
-              </button>
+          <Card className="form-page-card">
+            <div className="success-content">
+              <div className="success-icon">✅</div>
+              <h2>Response Submitted Successfully!</h2>
+              <p>Thank you for filling out the form.</p>
+              <div className="button-group">
+                <Button onClick={() => setSubmitted(false)}>
+                  Submit Another Response
+                </Button>
+                <Button variant="secondary" onClick={() => navigate('/')}>
+                  Back to Home
+                </Button>
+              </div>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="App">
+    <div className="app">
       <div className="container">
-        <header className="app-header">
-          <h1>{form.title}</h1>
-          <p>{form.description}</p>
+        <header className="form-header">
+          <h1 className="form-title">{form.title}</h1>
+          <p className="form-description">{form.description}</p>
         </header>
 
-        <div className="card">
+        <Card className="form-page-card">
           <form onSubmit={handleSubmit} className="interactive-form">
             {form.fields.map(renderField)}
             
-            {error && <div className="error">{error}</div>}
+            {error && <div className="error-message">{error}</div>}
             
-            <div className="button-group">
-              <button type="submit" className="btn" disabled={submitting}>
-                {submitting ? (
-                  <>
-                    <span className="spinner"></span>
-                    Submitting...
-                  </>
-                ) : (
-                  'Submit Response'
-                )}
-              </button>
+            <div className="form-submit">
+              <Button 
+                type="submit" 
+                loading={submitting}
+                size="large"
+                className="submit-button"
+              >
+                Submit Response
+              </Button>
             </div>
           </form>
-        </div>
+        </Card>
 
-        <div className="card">
+        <Card className="form-page-card">
           <div className="responses-section">
-            <h3>Form Management</h3>
+            <h3 className="section-title">Form Management</h3>
             <div className="management-buttons">
-              <button 
-                className="btn btn-secondary"
+              <Button 
+                variant="secondary"
                 onClick={loadResponses}
-                disabled={loadingResponses}
+                loading={loadingResponses}
               >
-                {loadingResponses ? (
-                  <>
-                    <span className="spinner"></span>
-                    Loading...
-                  </>
-                ) : (
-                  'View Responses'
-                )}
-              </button>
+                View Responses
+              </Button>
               
               {responsesData && responsesData.total_count > 0 && (
-                <button 
-                  className="btn btn-export"
+                <Button 
+                  variant="primary"
                   onClick={handleExportResponses}
-                  disabled={exporting}
+                  loading={exporting}
                 >
-                  {exporting ? (
-                    <>
-                      <span className="spinner"></span>
-                      Exporting...
-                    </>
-                  ) : (
-                    '📊 Export Results'
-                  )}
-                </button>
+                  📊 Export Results
+                </Button>
               )}
             </div>
             
