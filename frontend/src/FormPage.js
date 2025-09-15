@@ -511,7 +511,14 @@ function FormPage() {
               </div>
             )}
           </div>
-        </div>
+        </Card>
+
+        <Toast 
+          show={toast.show}
+          message={toast.message}
+          type={toast.type}
+          onClose={hideToast}
+        />
       </div>
     </div>
   );
