@@ -184,10 +184,13 @@ async def call_chrome_prompt_api(description: str) -> Dict[str, Any]:
             
             # Parse the JSON response
             import json
-            return json.loads(generated_text)
+            try:
+                return json.loads(generated_text)
+            except json.JSONDecodeError as e:
+                raise HTTPException(status_code=500, detail=f"Invalid JSON response from Chrome API: {str(e)}")
             
     except Exception as e:
-        raise HTTPException(status_code=500, f"Error calling Chrome API: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error calling Chrome API: {str(e)}")
 
 async def call_chrome_summarizer_api(text_responses: List[str]) -> str:
     """Call Chrome Summarizer API to create a summary of text responses"""
@@ -584,6 +587,7 @@ async def submit_response(form_id: str, request: FormResponseRequest):
 @app.get("/get-responses/{form_id}", response_model=FormResponseList)
 async def get_responses(form_id: str):
     """Get all responses for an approved form with analytics"""
+    # Validate form exists and is approved
     form_data = validate_form_exists_and_approved(form_id)
     
     # Get responses for this form
