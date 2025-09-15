@@ -9,7 +9,10 @@ import csv
 import io
 from typing import Dict, List, Any, Optional
 from datetime import datetime
-
+import traceback
+import re
+from dotenv import load_dotenv
+load_dotenv()
 app = FastAPI(title="Form Generator API", version="1.0.0")
 
 # Add CORS middleware
@@ -95,6 +98,63 @@ CHROME_SUMMARIZER_URL = "https://generativelanguage.googleapis.com/v1beta/models
 CHROME_PROOFREADER_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent"
 CHROME_TRANSLATOR_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent"
 
+def clean_model_output(text: str, expect_json: bool = False) -> str | dict:
+    """
+    Clean and parse model output, handling Markdown code fences and extra text.
+    
+    Args:
+        text: Raw text from the model
+        expect_json: If True, attempt to parse as JSON after cleaning
+        
+    Returns:
+        Cleaned text string or parsed JSON dict
+        
+    Raises:
+        HTTPException: If expect_json=True and parsing fails
+    """
+    print("=== CLEANING MODEL OUTPUT ===")
+    print(f"Raw text: {repr(text)}")
+    
+    # Strip leading/trailing whitespace
+    cleaned = text.strip()
+    
+    # Remove Markdown code fences (```json ... ``` or ``` ... ```)
+    # Pattern matches: ```json, ```JSON, ```, or just ``` at start/end
+    # Also handles cases where there might be extra text before/after
+    code_fence_pattern = r'```(?:json|JSON)?\s*\n?(.*?)\n?```'
+    match = re.search(code_fence_pattern, cleaned, re.DOTALL | re.IGNORECASE)
+    if match:
+        cleaned = match.group(1).strip()
+        print(f"Removed code fences, extracted: {repr(cleaned)}")
+    
+    # Also handle cases where the text might be wrapped in quotes or have extra commentary
+    # Remove common prefixes like "Here's the JSON:" or "The response is:"
+    prefix_patterns = [
+        r'^(?:here\'s the json|the json is|the response is|json:|result:)\s*',
+        r'^(?:here is|this is|below is)\s+(?:the )?(?:json|response|result):?\s*',
+    ]
+    for pattern in prefix_patterns:
+        cleaned = re.sub(pattern, '', cleaned, flags=re.IGNORECASE).strip()
+    
+    # Remove any remaining leading/trailing whitespace and newlines
+    cleaned = cleaned.strip()
+    
+    print(f"Final cleaned text: {repr(cleaned)}")
+    
+    if expect_json:
+        try:
+            import json
+            result = json.loads(cleaned)
+            print(f"Successfully parsed JSON: {type(result)}")
+            return result
+        except json.JSONDecodeError as e:
+            error_msg = f"Failed to parse JSON after cleaning. Raw text was: {repr(text)}\nCleaned text was: {repr(cleaned)}\nJSON Error: {str(e)}"
+            print(f"JSON parsing failed: {error_msg}")
+            raise HTTPException(status_code=500, detail=error_msg)
+    else:
+        print(f"Returning cleaned text (length: {len(cleaned)})")
+        return cleaned
+
 def validate_form_exists_and_approved(form_id: str) -> Dict[str, Any]:
     """Helper function to validate that a form exists and is approved"""
     if form_id not in forms_storage:
@@ -108,6 +168,8 @@ def validate_form_exists_and_approved(form_id: str) -> Dict[str, Any]:
 
 async def call_chrome_prompt_api(description: str) -> Dict[str, Any]:
     """Call Chrome Prompt API to generate form structure from description"""
+
+    print("Using CHROME_API_KEY:", CHROME_API_KEY[:10], "...")
     
     if not CHROME_API_KEY:
         # Fallback mock response for development
@@ -180,17 +242,30 @@ async def call_chrome_prompt_api(description: str) -> Dict[str, Any]:
             
             result = response.json()
             # Extract the generated content
+            print("=== RAW API RESPONSE ===")
+            print(result)
+
+            if "candidates" not in result:
+                # The API returned an error instead of candidates
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Chrome API returned error: {result}"
+                )
+
             generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
-            
-            # Parse the JSON response
-            import json
-            try:
-                return json.loads(generated_text)
-            except json.JSONDecodeError as e:
-                raise HTTPException(status_code=500, detail=f"Invalid JSON response from Chrome API: {str(e)}")
-            
+            print("=== GENERATED TEXT ===")
+            print(generated_text)
+
+            # Use the utility function to clean and parse JSON
+            return clean_model_output(generated_text, expect_json=True)
+
+                        
+
     except Exception as e:
+        print("=== ERROR calling Chrome API ===")
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Error calling Chrome API: {str(e)}")
+
 
 async def call_chrome_summarizer_api(text_responses: List[str]) -> str:
     """Call Chrome Summarizer API to create a summary of text responses"""
@@ -231,11 +306,24 @@ async def call_chrome_summarizer_api(text_responses: List[str]) -> str:
             response.raise_for_status()
             
             result = response.json()
-            # Extract the generated content
-            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
-            return generated_text.strip()
+            print("=== RAW SUMMARIZER API RESPONSE ===")
+            print(result)
             
+            if "candidates" not in result:
+                raise HTTPException(status_code=500, detail=f"Chrome Summarizer API returned error: {result}")
+            
+            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
+            print("=== RAW SUMMARIZER RESPONSE ===")
+            print(generated_text)
+            
+            # Use the utility function to clean text
+            return clean_model_output(generated_text, expect_json=False)
+            
+    except HTTPException:
+        raise
     except Exception as e:
+        print("=== ERROR calling Chrome Summarizer API ===")
+        traceback.print_exc()
         return f"Error generating summary: {str(e)}"
 
 async def call_chrome_proofreader_api(question_text: str) -> str:
@@ -274,10 +362,24 @@ async def call_chrome_proofreader_api(question_text: str) -> str:
             response.raise_for_status()
             
             result = response.json()
-            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
-            return generated_text.strip()
+            print("=== RAW PROOFREADER API RESPONSE ===")
+            print(result)
             
+            if "candidates" not in result:
+                raise HTTPException(status_code=500, detail=f"Chrome Proofreader API returned error: {result}")
+            
+            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
+            print("=== RAW PROOFREADER RESPONSE ===")
+            print(generated_text)
+            
+            # Use the utility function to clean text
+            return clean_model_output(generated_text, expect_json=False)
+            
+    except HTTPException:
+        raise
     except Exception as e:
+        print("=== ERROR calling Chrome Proofreader API ===")
+        traceback.print_exc()
         return f"Error improving question: {str(e)}"
 
 async def call_chrome_translator_api(text: str, target_language: str) -> str:
@@ -314,10 +416,24 @@ async def call_chrome_translator_api(text: str, target_language: str) -> str:
             response.raise_for_status()
             
             result = response.json()
-            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
-            return generated_text.strip()
+            print("=== RAW TRANSLATOR API RESPONSE ===")
+            print(result)
             
+            if "candidates" not in result:
+                raise HTTPException(status_code=500, detail=f"Chrome Translator API returned error: {result}")
+            
+            generated_text = result["candidates"][0]["content"]["parts"][0]["text"]
+            print("=== RAW TRANSLATOR RESPONSE ===")
+            print(generated_text)
+            
+            # Use the utility function to clean text
+            return clean_model_output(generated_text, expect_json=False)
+            
+    except HTTPException:
+        raise
     except Exception as e:
+        print("=== ERROR calling Chrome Translator API ===")
+        traceback.print_exc()
         return f"Error translating text: {str(e)}"
 
 def generate_csv_export(form_data: Dict[str, Any], responses_data: Dict[str, Any]) -> str:
