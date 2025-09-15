@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import axios from 'axios';
 import FormPage from './FormPage';
+import Button from './components/Button';
+import { Input, TextArea, Select } from './components/Input';
+import Card from './components/Card';
+import Toast from './components/Toast';
 import './App.css';
 
 const API_BASE_URL = process.env.NODE_ENV === 'production' 
@@ -18,6 +22,15 @@ function HomePage() {
   const [improvingField, setImprovingField] = useState(null);
   const [translatedForm, setTranslatedForm] = useState(null);
   const [translating, setTranslating] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'info' });
+
+  const showToast = (message, type = 'info') => {
+    setToast({ show: true, message, type });
+  };
+
+  const hideToast = () => {
+    setToast({ show: false, message: '', type: 'info' });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,8 +50,11 @@ function HomePage() {
       });
 
       setGeneratedForm(response.data);
+      showToast('Form generated successfully!', 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to generate form. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to generate form. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setLoading(false);
     }
@@ -56,8 +72,11 @@ function HomePage() {
     try {
       const response = await axios.post(`${API_BASE_URL}/approve-form/${generatedForm.form_id}`);
       setShareLink(response.data.share_link);
+      showToast('Form approved and ready to share!', 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to approve form. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to approve form. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setApproving(false);
     }
@@ -84,8 +103,11 @@ function HomePage() {
         )
       };
       setGeneratedForm(updatedForm);
+      showToast('Question improved successfully!', 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to improve question. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to improve question. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setImprovingField(null);
     }
@@ -102,8 +124,11 @@ function HomePage() {
         target_language: targetLanguage
       });
       setTranslatedForm(response.data.translated_form);
+      showToast(`Form translated to ${targetLanguage} successfully!`, 'success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to translate form. Please try again.');
+      const errorMessage = err.response?.data?.detail || 'Failed to translate form. Please try again.';
+      setError(errorMessage);
+      showToast(errorMessage, 'error');
     } finally {
       setTranslating(false);
     }
@@ -118,65 +143,59 @@ function HomePage() {
   };
 
   return (
-    <div className="App">
+    <div className="app">
       <div className="container">
         <header className="app-header">
-          <h1>AI Form Generator</h1>
-          <p>Describe the form you want to create, and we'll generate it for you!</p>
+          <h1 className="app-title">AI Form Generator</h1>
+          <p className="app-subtitle">Describe the form you want to create, and we'll generate it for you!</p>
         </header>
 
-        <div className="card">
-          <h2>Describe Your Form</h2>
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="description">
-                Form Description <span className="required">*</span>
-              </label>
-              <textarea
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g., A contact form with name, email, phone number, and message fields for a business website"
-                rows={4}
-                disabled={loading}
-              />
-            </div>
-
-            {error && <div className="error">{error}</div>}
+        <Card className="form-card">
+          <h2 className="section-title">Describe Your Form</h2>
+          <form onSubmit={handleSubmit} className="form">
+            <TextArea
+              label="Form Description"
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="e.g., A contact form with name, email, phone number, and message fields for a business website"
+              rows={4}
+              disabled={loading}
+              error={error}
+            />
 
             <div className="button-group">
-              <button type="submit" className="btn" disabled={loading}>
-                {loading ? (
-                  <>
-                    <span className="spinner"></span>
-                    Generating Form...
-                  </>
-                ) : (
-                  'Generate Form'
-                )}
-              </button>
+              <Button 
+                type="submit" 
+                loading={loading}
+                disabled={!description.trim()}
+              >
+                Generate Form
+              </Button>
               
               {(description || generatedForm) && (
-                <button 
+                <Button 
                   type="button" 
-                  className="btn btn-secondary" 
+                  variant="secondary"
                   onClick={handleReset}
                   disabled={loading}
                 >
                   Reset
-                </button>
+                </Button>
               )}
             </div>
           </form>
-        </div>
+        </Card>
 
         {generatedForm && (
-          <div className="card preview-section">
-            <h2 className="preview-title">{generatedForm.title}</h2>
-            <p className="preview-description">{generatedForm.description}</p>
+          <Card className="preview-card">
+            <div className="preview-header">
+              <h2 className="preview-title">{generatedForm.title}</h2>
+              <p className="preview-description">{generatedForm.description}</p>
+            </div>
             
-            <div className="form-preview">
-              <h3>Form Preview</h3>
+            <div className="form-preview-section">
+              <h3 className="section-title">Form Preview</h3>
               <FormPreview 
                 fields={generatedForm.fields} 
                 onImproveQuestion={handleImproveQuestion}
@@ -184,14 +203,13 @@ function HomePage() {
               />
             </div>
 
-            {/* Translation Section */}
             <div className="translation-section">
-              <h3>Translate Form</h3>
+              <h3 className="section-title">Translate Form</h3>
               <div className="translation-controls">
-                <select 
-                  className="language-select"
+                <Select
                   onChange={(e) => e.target.value && handleTranslateForm(e.target.value)}
                   disabled={translating}
+                  className="language-select"
                 >
                   <option value="">Select a language...</option>
                   <option value="Spanish">Spanish</option>
@@ -204,71 +222,75 @@ function HomePage() {
                   <option value="Italian">Italian</option>
                   <option value="Russian">Russian</option>
                   <option value="Arabic">Arabic</option>
-                </select>
+                </Select>
                 {translating && (
                   <div className="translation-loading">
-                    <span className="spinner"></span>
-                    Translating...
+                    <div className="loading-spinner"></div>
+                    <span>Translating...</span>
                   </div>
                 )}
               </div>
               
               {translatedForm && (
-                <div className="translated-preview">
-                  <h4>Translated Preview</h4>
+                <Card className="translated-preview" padding="medium">
+                  <h4 className="translated-title">Translated Preview</h4>
                   <div className="translated-form">
-                    <h5>{translatedForm.title}</h5>
-                    <p>{translatedForm.description}</p>
+                    <h5 className="translated-form-title">{translatedForm.title}</h5>
+                    <p className="translated-form-description">{translatedForm.description}</p>
                     <FormPreview fields={translatedForm.fields} />
                   </div>
-                </div>
+                </Card>
               )}
             </div>
 
             {!shareLink && (
               <div className="approval-section">
-                <button 
-                  className="btn btn-approve" 
+                <Button 
+                  variant="success"
+                  size="large"
                   onClick={handleApprove}
-                  disabled={approving}
+                  loading={approving}
+                  className="approve-button"
                 >
-                  {approving ? (
-                    <>
-                      <span className="spinner"></span>
-                      Approving...
-                    </>
-                  ) : (
-                    'Approve Form'
-                  )}
-                </button>
+                  Approve Form
+                </Button>
               </div>
             )}
 
             {shareLink && (
-              <div className="share-section">
-                <h3>✅ Form Approved!</h3>
-                <p>Your form is now live and ready to share:</p>
+              <Card className="share-section" padding="medium">
+                <div className="share-header">
+                  <div className="success-icon">✅</div>
+                  <h3 className="share-title">Form Approved!</h3>
+                  <p className="share-description">Your form is now live and ready to share:</p>
+                </div>
                 <div className="share-link-container">
-                  <input 
-                    type="text" 
+                  <Input 
                     value={shareLink} 
                     readOnly 
                     className="share-link-input"
                   />
-                  <button 
-                    className="btn btn-copy"
+                  <Button 
+                    variant="secondary"
                     onClick={() => {
                       navigator.clipboard.writeText(shareLink);
-                      // You could add a toast notification here
+                      showToast('Link copied to clipboard!', 'success');
                     }}
                   >
                     Copy Link
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             )}
-          </div>
+          </Card>
         )}
+
+        <Toast 
+          show={toast.show}
+          message={toast.message}
+          type={toast.type}
+          onClose={hideToast}
+        />
       </div>
     </div>
   );
@@ -278,103 +300,58 @@ function FormPreview({ fields, onImproveQuestion, improvingField }) {
   const renderField = (field, index) => {
     const fieldId = `preview-${index}`;
     
+    const FieldWrapper = ({ children }) => (
+      <div className="field-preview">
+        <div className="field-header">
+          <label htmlFor={fieldId} className="field-label">
+            {field.label}
+            {field.required && <span className="field-required"> *</span>}
+          </label>
+          {onImproveQuestion && (
+            <Button
+              variant="warning"
+              size="small"
+              onClick={() => onImproveQuestion(index)}
+              loading={improvingField === index}
+              className="improve-button"
+            >
+              ✨ Improve
+            </Button>
+          )}
+        </div>
+        {children}
+      </div>
+    );
+    
     switch (field.type) {
       case 'textarea':
         return (
-          <div key={index} className="field-preview">
-            <div className="field-header">
-              <label htmlFor={fieldId}>
-                {field.label}
-                {field.required && <span className="required"> *</span>}
-              </label>
-              {onImproveQuestion && (
-                <button
-                  type="button"
-                  className="btn-improve"
-                  onClick={() => onImproveQuestion(index)}
-                  disabled={improvingField === index}
-                >
-                  {improvingField === index ? (
-                    <>
-                      <span className="spinner"></span>
-                      Improving...
-                    </>
-                  ) : (
-                    '✨ Improve'
-                  )}
-                </button>
-              )}
-            </div>
+          <FieldWrapper key={index}>
             <textarea
               id={fieldId}
               placeholder={field.placeholder}
               rows={4}
               disabled
+              className="preview-textarea"
             />
-          </div>
+          </FieldWrapper>
         );
 
       case 'select':
         return (
-          <div key={index} className="field-preview">
-            <div className="field-header">
-              <label htmlFor={fieldId}>
-                {field.label}
-                {field.required && <span className="required"> *</span>}
-              </label>
-              {onImproveQuestion && (
-                <button
-                  type="button"
-                  className="btn-improve"
-                  onClick={() => onImproveQuestion(index)}
-                  disabled={improvingField === index}
-                >
-                  {improvingField === index ? (
-                    <>
-                      <span className="spinner"></span>
-                      Improving...
-                    </>
-                  ) : (
-                    '✨ Improve'
-                  )}
-                </button>
-              )}
-            </div>
-            <select id={fieldId} disabled>
+          <FieldWrapper key={index}>
+            <select id={fieldId} disabled className="preview-select">
               <option value="">{field.placeholder}</option>
               {field.options.map((option, optIndex) => (
                 <option key={optIndex} value={option}>{option}</option>
               ))}
             </select>
-          </div>
+          </FieldWrapper>
         );
 
       case 'radio':
         return (
-          <div key={index} className="field-preview">
-            <div className="field-header">
-              <label>
-                {field.label}
-                {field.required && <span className="required"> *</span>}
-              </label>
-              {onImproveQuestion && (
-                <button
-                  type="button"
-                  className="btn-improve"
-                  onClick={() => onImproveQuestion(index)}
-                  disabled={improvingField === index}
-                >
-                  {improvingField === index ? (
-                    <>
-                      <span className="spinner"></span>
-                      Improving...
-                    </>
-                  ) : (
-                    '✨ Improve'
-                  )}
-                </button>
-              )}
-            </div>
+          <FieldWrapper key={index}>
             <div className="radio-group">
               {field.options.map((option, optIndex) => (
                 <div key={optIndex} className="radio-item">
@@ -384,40 +361,18 @@ function FormPreview({ fields, onImproveQuestion, improvingField }) {
                     name={fieldId}
                     value={option}
                     disabled
+                    className="radio-input"
                   />
-                  <label htmlFor={`${fieldId}-${optIndex}`}>{option}</label>
+                  <label htmlFor={`${fieldId}-${optIndex}`} className="radio-label">{option}</label>
                 </div>
               ))}
             </div>
-          </div>
+          </FieldWrapper>
         );
 
       case 'checkbox':
         return (
-          <div key={index} className="field-preview">
-            <div className="field-header">
-              <label>
-                {field.label}
-                {field.required && <span className="required"> *</span>}
-              </label>
-              {onImproveQuestion && (
-                <button
-                  type="button"
-                  className="btn-improve"
-                  onClick={() => onImproveQuestion(index)}
-                  disabled={improvingField === index}
-                >
-                  {improvingField === index ? (
-                    <>
-                      <span className="spinner"></span>
-                      Improving...
-                    </>
-                  ) : (
-                    '✨ Improve'
-                  )}
-                </button>
-              )}
-            </div>
+          <FieldWrapper key={index}>
             <div className="checkbox-group">
               {field.options.map((option, optIndex) => (
                 <div key={optIndex} className="checkbox-item">
@@ -426,60 +381,39 @@ function FormPreview({ fields, onImproveQuestion, improvingField }) {
                     id={`${fieldId}-${optIndex}`}
                     value={option}
                     disabled
+                    className="checkbox-input"
                   />
-                  <label htmlFor={`${fieldId}-${optIndex}`}>{option}</label>
+                  <label htmlFor={`${fieldId}-${optIndex}`} className="checkbox-label">{option}</label>
                 </div>
               ))}
             </div>
-          </div>
+          </FieldWrapper>
         );
 
       default: // text, email, number
         return (
-          <div key={index} className="field-preview">
-            <div className="field-header">
-              <label htmlFor={fieldId}>
-                {field.label}
-                {field.required && <span className="required"> *</span>}
-              </label>
-              {onImproveQuestion && (
-                <button
-                  type="button"
-                  className="btn-improve"
-                  onClick={() => onImproveQuestion(index)}
-                  disabled={improvingField === index}
-                >
-                  {improvingField === index ? (
-                    <>
-                      <span className="spinner"></span>
-                      Improving...
-                    </>
-                  ) : (
-                    '✨ Improve'
-                  )}
-                </button>
-              )}
-            </div>
+          <FieldWrapper key={index}>
             <input
               type={field.type}
               id={fieldId}
               placeholder={field.placeholder}
               disabled
+              className="preview-input"
             />
-          </div>
+          </FieldWrapper>
         );
     }
   };
 
   return (
-    <form className="preview-form">
+    <Card className="preview-form" padding="medium">
       {fields.map(renderField)}
-      <div className="button-group">
-        <button type="submit" className="btn" disabled>
+      <div className="preview-submit">
+        <Button disabled>
           Submit Form
-        </button>
+        </Button>
       </div>
-    </form>
+    </Card>
   );
 }
 
